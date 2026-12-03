@@ -1,3 +1,4 @@
+import { apiClient, isApiConfigured } from './apiClient'
 import { requireSupabase } from './supabase'
 import { ServiceError } from '../utils/errors'
 
@@ -38,6 +39,14 @@ export function onAuthChange(callback) {
 
 /** Admin row for the signed-in user (RLS only ever returns the caller's own row, or all rows for super admins). */
 export async function getAdminProfile(userId) {
+  if (isApiConfigured) {
+    const data = await apiClient.get('/api/auth/me', { auth: true })
+    if (data?.accountType === 'admin' || data?.accountType === 'super_admin') {
+      return data.profile?.is_active ? data.profile : null
+    }
+    return null
+  }
+
   const sb = requireSupabase()
   const { data, error } = await sb
     .from('admin_profiles')

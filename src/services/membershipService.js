@@ -1,3 +1,4 @@
+import { apiClient, isApiConfigured } from './apiClient'
 import { requireSupabase } from './supabase'
 import { unwrap } from '../utils/errors'
 import { formatDuration, formatPrice } from '../utils/format'
@@ -13,8 +14,25 @@ export const DURATION_UNITS = [
 const COLUMNS =
   'id, name, description, price, currency, duration_value, duration_unit, features, is_featured, is_active, display_order, created_at'
 
+function mapPublicPlan(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    priceLabel: formatPrice(row.price, row.currency),
+    duration: formatDuration(row.duration_value, row.duration_unit),
+    features: row.features ?? [],
+    featured: row.is_featured,
+  }
+}
+
 /** Public site: active plans. `priceLabel` is null when the gym has not published a price. */
 export async function listPublicPlans() {
+  if (isApiConfigured) {
+    const data = await apiClient.get('/api/memberships/public')
+    return (data?.rows ?? []).map(mapPublicPlan)
+  }
+
   const sb = requireSupabase()
   const rows = unwrap(
     await sb
@@ -23,18 +41,15 @@ export async function listPublicPlans() {
       .eq('is_active', true)
       .order('display_order', { ascending: true }),
   )
-  return (rows ?? []).map((row) => ({
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    priceLabel: formatPrice(row.price, row.currency),
-    duration: formatDuration(row.duration_value, row.duration_unit),
-    features: row.features ?? [],
-    featured: row.is_featured,
-  }))
+  return (rows ?? []).map(mapPublicPlan)
 }
 
 export async function listPlans() {
+  if (isApiConfigured) {
+    const data = await apiClient.get('/api/memberships', { auth: true })
+    return data?.rows ?? []
+  }
+
   const sb = requireSupabase()
   return (
     unwrap(
@@ -45,7 +60,6 @@ export async function listPlans() {
 }
 
 export async function savePlan({ id, ...values }) {
-  const sb = requireSupabase()
   const price = values.price === '' || values.price === null || values.price === undefined ? null : Number(values.price)
   const payload = {
     name: values.name.trim(),
@@ -62,6 +76,14 @@ export async function savePlan({ id, ...values }) {
     is_featured: Boolean(values.is_featured),
     is_active: Boolean(values.is_active),
   }
+
+  if (isApiConfigured) {
+    return id
+      ? apiClient.patch(`/api/memberships/${id}`, payload, { auth: true })
+      : apiClient.post('/api/memberships', payload, { auth: true })
+  }
+
+  const sb = requireSupabase()
   if (id) {
     return unwrap(
       await sb.from('membership_plans').update(payload).eq('id', id).select(COLUMNS).single(),
@@ -76,11 +98,21 @@ export async function savePlan({ id, ...values }) {
 }
 
 export async function setPlanActive(id, isActive) {
+  if (isApiConfigured) {
+    await apiClient.patch(`/api/memberships/${id}/active`, { is_active: isActive }, { auth: true })
+    return
+  }
+
   const sb = requireSupabase()
   unwrap(await sb.from('membership_plans').update({ is_active: isActive }).eq('id', id).select('id').single())
 }
 
 export async function deletePlan(id) {
+  if (isApiConfigured) {
+    await apiClient.delete(`/api/memberships/${id}`, { auth: true })
+    return
+  }
+
   const sb = requireSupabase()
   const rows = unwrap(
     await sb.from('membership_plans').delete().eq('id', id).select('id'),

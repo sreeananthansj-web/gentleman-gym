@@ -1,3 +1,4 @@
+import { ApiError, apiClient, isApiConfigured } from './apiClient'
 import { requireSupabase } from './supabase'
 import { ServiceError, unwrap } from '../utils/errors'
 import { sanitizeSearch } from './serviceUtils'
@@ -23,6 +24,14 @@ export function effectiveStatus(member) {
 }
 
 export async function listMembers({ page = 1, pageSize = 10, search = '', status = '' } = {}) {
+  if (isApiConfigured) {
+    const data = await apiClient.get('/api/members', {
+      query: { page, pageSize, search, status },
+      auth: true,
+    })
+    return { rows: data?.rows ?? [], count: data?.count ?? 0 }
+  }
+
   const sb = requireSupabase()
   const today = toDateInput()
   let query = sb.from('members').select(COLUMNS, { count: 'exact' })
@@ -55,7 +64,6 @@ export async function listMembers({ page = 1, pageSize = 10, search = '', status
 }
 
 export async function saveMember({ id, ...values }) {
-  const sb = requireSupabase()
   const payload = {
     full_name: values.full_name.trim(),
     phone: values.phone.replace(/[^\d+]/g, ''),
@@ -64,6 +72,23 @@ export async function saveMember({ id, ...values }) {
     membership_status: values.membership_status,
     notes: values.notes?.trim() || null,
   }
+
+  if (isApiConfigured) {
+    try {
+      return id
+        ? await apiClient.patch(`/api/members/${id}`, payload, { auth: true })
+        : await apiClient.post('/api/members', payload, { auth: true })
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 409 || error.code === 'CONFLICT')) {
+        const conflict = new Error(error.message)
+        conflict.code = '23505'
+        throw conflict
+      }
+      throw error
+    }
+  }
+
+  const sb = requireSupabase()
   if (id) {
     return unwrap(
       await sb.from('members').update(payload).eq('id', id).select(COLUMNS).single(),
@@ -74,12 +99,22 @@ export async function saveMember({ id, ...values }) {
 }
 
 export async function deleteMember(id) {
+  if (isApiConfigured) {
+    await apiClient.delete(`/api/members/${id}`, { auth: true })
+    return
+  }
+
   const sb = requireSupabase()
   const rows = unwrap(await sb.from('members').delete().eq('id', id).select('id'), 'Could not delete the member.')
   if (!rows?.length) throw new Error('The member could not be deleted.')
 }
 
 export async function listMemberHistory(memberId) {
+  if (isApiConfigured) {
+    const data = await apiClient.get(`/api/members/${memberId}/history`, { auth: true })
+    return data?.rows ?? []
+  }
+
   const sb = requireSupabase()
   return (
     unwrap(
@@ -94,6 +129,21 @@ export async function listMemberHistory(memberId) {
 }
 
 export async function addMembershipPeriod({ memberId, planId, planName, startDate, endDate, notes }) {
+  if (isApiConfigured) {
+    await apiClient.post(
+      `/api/members/${memberId}/memberships`,
+      {
+        planId: planId || null,
+        planName: planName || null,
+        startDate,
+        endDate,
+        notes: notes || null,
+      },
+      { auth: true },
+    )
+    return
+  }
+
   const sb = requireSupabase()
   const { error } = await sb.rpc('add_member_membership', {
     p_member_id: memberId,
@@ -111,6 +161,11 @@ export async function addMembershipPeriod({ memberId, planId, planName, startDat
 }
 
 export async function setMembershipStatus(memberId, status) {
+  if (isApiConfigured) {
+    await apiClient.patch(`/api/members/${memberId}/status`, { status }, { auth: true })
+    return
+  }
+
   const sb = requireSupabase()
   unwrap(
     await sb.from('members').update({ membership_status: status }).eq('id', memberId).select('id').single(),

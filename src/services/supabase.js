@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 
-const url = (import.meta.env.VITE_SUPABASE_URL ?? '').trim()
-const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim()
+const url = (import.meta.env?.VITE_SUPABASE_URL ?? '').trim()
+const anonKey = (import.meta.env?.VITE_SUPABASE_ANON_KEY ?? '').trim()
 
 /** True when the key is a privileged one that must never ship in browser code. */
 function looksLikeSecretKey(key) {

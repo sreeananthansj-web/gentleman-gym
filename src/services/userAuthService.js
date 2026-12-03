@@ -1,5 +1,6 @@
 import { normalisePhone } from '../lib/links'
 import { ServiceError, unwrap } from '../utils/errors'
+import { apiClient, isApiConfigured } from './apiClient'
 import { requireSupabase } from './supabase'
 
 const PROFILE_COLUMNS = 'id, full_name, email, phone, role, created_at, updated_at'
@@ -49,6 +50,15 @@ function mapAuthError(error, fallback) {
 
 /** Check whether the signed-in user belongs to admin_profiles (RLS only returns own row). */
 export async function hasAdminProfile(userId) {
+  if (isApiConfigured) {
+    try {
+      const data = await apiClient.get('/api/auth/me', { auth: true })
+      return data?.accountType === 'admin' || data?.accountType === 'super_admin'
+    } catch {
+      return false
+    }
+  }
+
   const sb = requireSupabase()
   const { data, error } = await sb
     .from('admin_profiles')
@@ -61,6 +71,11 @@ export async function hasAdminProfile(userId) {
 
 /** Fetch the signed-in member's profile from user_profiles. */
 export async function getUserProfile(userId) {
+  if (isApiConfigured) {
+    const data = await apiClient.get('/api/auth/me', { auth: true })
+    return data?.accountType === 'user' ? (data.profile ?? null) : null
+  }
+
   const sb = requireSupabase()
   const { data, error } = await sb
     .from('user_profiles')
@@ -246,6 +261,15 @@ export async function updateUserProfile(userId, { fullName, phone }) {
   }
   if (!cleanPhone) {
     throw new Error('Enter a valid 10-digit Indian mobile number (or include country code).')
+  }
+
+  if (isApiConfigured) {
+    const data = await apiClient.patch(
+      '/api/auth/me',
+      { fullName: cleanName, phone: cleanPhone },
+      { auth: true },
+    )
+    return data?.profile
   }
 
   const sb = requireSupabase()

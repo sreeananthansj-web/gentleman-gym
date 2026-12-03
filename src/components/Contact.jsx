@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { business, fitnessGoals } from '../data/site'
 import { EnquiryError, submitEnquiry } from '../services/enquiryService'
+import { isApiConfigured } from '../services/apiClient'
 import { isSupabaseConfigured } from '../services/supabase'
 import {
   buildEnquiryMessage,
@@ -120,7 +121,7 @@ export default function Contact() {
     const url = whatsappHref(message, business.phones[0].digits)
 
     // Without a backend the form behaves exactly as before: it just prepares WhatsApp.
-    if (!isSupabaseConfigured) {
+    if (!isApiConfigured && !isSupabaseConfigured) {
       window.open(url, '_blank', 'noopener,noreferrer')
       setStatus({ state: 'whatsapp', url })
       scrollToStatus()

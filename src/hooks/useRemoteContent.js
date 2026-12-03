@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
+import { isApiConfigured } from '../services/apiClient'
 import { isSupabaseConfigured } from '../services/supabase'
+
+const isRemoteConfigured = isApiConfigured || isSupabaseConfigured
 
 const CACHE_MS = 60_000
 const cache = new Map()
@@ -30,13 +33,13 @@ export function clearRemoteContentCache() {
  */
 export default function useRemoteContent(key, fetcher, fallback) {
   const [state, setState] = useState(() =>
-    isSupabaseConfigured
+    isRemoteConfigured
       ? { status: 'loading', items: [] }
       : { status: 'fallback', items: fallback },
   )
 
   useEffect(() => {
-    if (!isSupabaseConfigured) return undefined
+    if (!isRemoteConfigured) return undefined
     let cancelled = false
     load(key, fetcher)
       .then((items) => {
